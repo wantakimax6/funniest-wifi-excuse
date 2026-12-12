@@ -68,6 +68,22 @@ def validate_excuse(text: str) -> str:
         raise ValueError("excuse must not contain a link")
     if not text.endswith("."):
         raise ValueError("excuse should land as one finished spoken line")
+    # One spoken sentence, not a paragraph in disguise: the only full stop
+    # is the closing one, and the word count stays in the range a person
+    # would actually say out loud before the connection comes back.
+    if text.count(".") != 1:
+        raise ValueError("excuse must be exactly one sentence")
+    if ".." in text or "!!" in text or "??" in text:
+        raise ValueError("excuse must not use doubled punctuation")
+    words = text.split(" ")
+    if not 10 <= len(words) <= 40:
+        raise ValueError(
+            f"excuse is {len(words)} words, outside the 10-40 spoken-line range"
+        )
+    # A standalone em dash is a spoken pause, not a word; any other token
+    # made only of sentence punctuation would be a stray mark, not speech.
+    if any(word != "—" and not word.strip(".,;:!?\"'()") for word in words):
+        raise ValueError("excuse must not contain punctuation-only words")
     return text
 
 
@@ -84,6 +100,9 @@ def main() -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     # No trailing newline: the file holds exactly the one reviewed line.
     destination.write_text(excuse, encoding="utf-8")
+    # The grader reads the file as another user, so pin a world-readable
+    # mode instead of inheriting whatever umask the sandbox happens to set.
+    os.chmod(destination, 0o644)
     written = destination.read_bytes()
     if written != excuse.encode("utf-8"):
         raise OSError("written entry does not match the validated excuse")
